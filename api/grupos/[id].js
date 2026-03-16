@@ -1,10 +1,16 @@
-import { getGrupo, updateGrupo, deleteGrupo, initDB } from '../../../lib/db.js';
+import { getGrupo, updateGrupo, deleteGrupo, initDB } from '../../lib/db.js';
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const { id } = req.query;
+  if (!process.env.POSTGRES_URL) {
+    return res.status(500).json({
+      ok: false,
+      error: 'Variável POSTGRES_URL não configurada na Vercel.'
+    });
+  }
 
+  const { id } = req.query;
   if (!id) return res.status(400).json({ ok: false, error: 'ID obrigatório' });
 
   try {
@@ -28,7 +34,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, deleted: id });
     }
 
-    return res.status(405).json({ ok: false, error: 'Method not allowed' });
+    return res.status(405).json({ ok: false, error: 'Método não permitido' });
 
   } catch (err) {
     console.error('[/api/grupos/[id]]', err);
