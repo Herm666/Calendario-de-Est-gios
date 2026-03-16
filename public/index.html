@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calendário de Estágios</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f2f1ed;--sur:#fff;--sur2:#f0efe9;--bdr:#e2e0d8;--bdr2:#c8c5bc;
+  --tx:#1a1917;--tx2:#6b6860;--tx3:#a09e96;
+  --grn:#0b7a5e;--grn2:#dff5ee;--grn3:#3dbf97;
+  --red:#b83030;--red2:#fdeaea;--red3:#f0aaaa;
+  --amb:#9a5800;--amb2:#fdf0dc;--amb3:#e8b060;
+  --blu:#1a4fa0;--blu2:#e4edf8;
+  --pur:#5228b0;--pur2:#eeeaff;
+  --r:10px;--rs:6px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);font-size:13px}
+.shell{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+
+/* ── SIDEBAR ── */
+.sidebar{background:var(--sur);border-right:1px solid var(--bdr);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.logo{padding:14px 14px 10px;border-bottom:1px solid var(--bdr)}
+.logo h1{font-size:12px;font-weight:600;line-height:1.4}
+.logo p{font-size:10px;color:var(--tx3);margin-top:2px}
+.logo-tag{display:inline-block;margin-top:4px;font-size:9px;font-weight:600;padding:2px 7px;border-radius:20px;background:var(--grn2);color:var(--grn)}
+
+/* ADD BUTTON */
+.add-btn{margin:10px 12px;padding:8px 12px;background:var(--grn);color:#fff;border:none;border-radius:var(--rs);cursor:pointer;font:600 12px 'DM Sans',sans-serif;width:calc(100% - 24px);display:flex;align-items:center;justify-content:center;gap:6px;transition:opacity .15s}
+.add-btn:hover{opacity:.88}
+
+/* EXPORT/IMPORT */
+.data-btns{display:flex;gap:6px;margin:0 12px 10px;padding-bottom:10px;border-bottom:1px solid var(--bdr)}
+.data-btn{flex:1;padding:5px 0;background:transparent;border:1px solid var(--bdr);border-radius:var(--rs);cursor:pointer;font:500 10px 'DM Sans',sans-serif;color:var(--tx2);display:flex;align-items:center;justify-content:center;gap:4px;transition:all .12s}
+.data-btn:hover{background:var(--sur2);border-color:var(--bdr2)}
+.data-btn.imp{color:var(--blu);border-color:#b5d4f4}
+.data-btn.exp{color:var(--grn);border-color:#9fe0cb}
+
+/* SEARCH */
+.srch-wrap{padding:0 12px 10px;border-bottom:1px solid var(--bdr)}
+.srch-box{position:relative}
+.srch-ico{position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--tx3);pointer-events:none;font-size:12px}
+.srch-inp{width:100%;padding:7px 26px 7px 26px;border:1px solid var(--bdr);border-radius:var(--rs);background:var(--sur2);font:12px 'DM Sans',sans-serif;color:var(--tx);outline:none;transition:border-color .15s}
+.srch-inp:focus{border-color:var(--grn3);background:#fff}
+.srch-inp::placeholder{color:var(--tx3)}
+.srch-clr{position:absolute;right:7px;top:50%;transform:translateY(-50%);background:var(--tx3);color:#fff;border:none;border-radius:50%;width:15px;height:15px;font-size:9px;cursor:pointer;display:none;align-items:center;justify-content:center;padding:0}
+.srch-clr.vis{display:flex}
+.drop{position:absolute;left:0;right:0;top:calc(100%+3px);background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rs);box-shadow:0 6px 20px rgba(0,0,0,.13);z-index:200;display:none;overflow:hidden;max-height:240px;overflow-y:auto}
+.drop.open{display:block}
+.dg-lbl{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--tx3);padding:6px 10px 2px}
+.di{padding:6px 10px;cursor:pointer;font-size:11px;display:flex;align-items:center;gap:7px;transition:background .1s}
+.di:hover,.di:active{background:var(--sur2)}
+.di-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.di-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.di-ct{font-size:10px;font-family:'DM Mono',monospace;color:var(--tx3);flex-shrink:0}
+.di-tag{font-size:9px;padding:1px 5px;border-radius:20px;background:var(--sur2);color:var(--tx3);flex-shrink:0}
+.drop-sep{border-top:1px solid var(--bdr);margin:2px 0}
+
+/* FILTERS */
+.fbox{padding:8px 12px 6px;border-bottom:1px solid var(--bdr)}
+.flbl{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--tx3);margin-bottom:5px}
+.fbtn{display:flex;align-items:center;gap:6px;width:100%;padding:4px 7px;border-radius:var(--rs);border:none;background:transparent;cursor:pointer;font-size:11px;font-family:inherit;color:var(--tx2);text-align:left;transition:all .12s;margin-bottom:1px}
+.fbtn:hover{background:var(--sur2)}
+.fbtn.on{background:var(--grn2);color:var(--grn);font-weight:500}
+.fbtn .fd{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.fbtn .fn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fbtn .fc{margin-left:auto;font-size:9px;font-family:'DM Mono',monospace;background:var(--sur2);border-radius:20px;padding:1px 5px;color:var(--tx3)}
+.fbtn.on .fc{background:#b6e6d6;color:var(--grn)}
+.chips{display:flex;flex-wrap:wrap;gap:3px}
+.chip{padding:2px 8px;border-radius:20px;font-size:10px;border:1px solid var(--bdr);background:transparent;cursor:pointer;color:var(--tx2);font-family:inherit;transition:all .12s}
+.chip:hover{background:var(--sur2)}
+.chip.on{background:var(--grn2);border-color:var(--grn3);color:var(--grn);font-weight:500}
+.chip-aberta.on{background:var(--amb2);border-color:var(--amb3);color:var(--amb)}
+.chip-conf.on{background:var(--red2);border-color:var(--red3);color:var(--red)}
+.c-alert{margin:7px 12px;padding:7px 9px;background:var(--red2);border:1px solid var(--red3);border-radius:var(--rs);font-size:10px;color:var(--red);cursor:pointer;line-height:1.4}
+.legend{padding:10px 12px 12px;margin-top:auto;border-top:1px solid var(--bdr)}
+.li{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--tx2);margin-bottom:3px}
+.ld{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+
+/* ── MAIN ── */
+.main{padding:14px 16px;overflow:hidden}
+.topbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.topbar h2{font-size:14px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aq{font-size:11px;color:var(--tx2);background:var(--amb2);border:1px solid var(--amb3);border-radius:20px;padding:2px 8px;display:inline-flex;align-items:center;gap:4px}
+.aq button{background:none;border:none;cursor:pointer;color:var(--amb);font-size:11px;padding:0;line-height:1}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
+.stat{background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rs);padding:7px 10px}
+.slab{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--tx3);margin-bottom:1px}
+.sv{font-size:20px;font-weight:600;font-family:'DM Mono',monospace;line-height:1.1}
+.cg{color:var(--grn)}.cr{color:var(--red)}.ca{color:var(--amb)}.cb{color:var(--blu)}.cp{color:var(--pur)}
+.conf-banner{background:var(--red2);border:1px solid var(--red3);border-radius:var(--rs);padding:6px 10px;margin-bottom:8px;display:flex;align-items:flex-start;gap:7px;font-size:11px}
+.conf-banner strong{color:var(--red);font-weight:600}
+.cc{display:inline-flex;align-items:center;background:var(--red);color:#fff;font-size:9px;font-weight:500;padding:1px 6px;border-radius:20px;margin:1px 2px;cursor:pointer}
+.cc:hover{opacity:.85}
+
+/* ── YEAR CALENDAR ── */
+.year-header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.year-title{font-size:20px;font-weight:700;font-family:'DM Mono',monospace;color:var(--tx);letter-spacing:-1px}
+.year-nav{width:26px;height:26px;border:1px solid var(--bdr);border-radius:var(--rs);background:transparent;cursor:pointer;color:var(--tx2);display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.year-nav:hover{background:var(--sur2)}
+.year-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:1100px){.year-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:800px){.year-grid{grid-template-columns:repeat(2,1fr)}}
+.mcal{background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rs);overflow:hidden}
+.mcal-hdr{padding:4px 6px 3px;text-align:center;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--tx2);background:var(--sur2);border-bottom:1px solid var(--bdr)}
+.mcal-wds{display:grid;grid-template-columns:repeat(7,1fr);background:var(--sur2);border-bottom:1px solid var(--bdr)}
+.mcal-wd{padding:2px 0;text-align:center;font-size:7px;font-weight:600;color:var(--tx3);text-transform:uppercase}
+.mcal-days{display:grid;grid-template-columns:repeat(7,1fr)}
+.mday{min-height:20px;padding:2px 2px 1px;border-right:0.5px solid var(--bdr);border-bottom:0.5px solid var(--bdr);position:relative;cursor:default;transition:background .1s;overflow:hidden}
+.mday:nth-child(7n){border-right:none}
+.mday.empty{background:var(--sur2);opacity:.3;pointer-events:none}
+.mday.today{background:#f0fef8}
+.mday.today::after{content:'';position:absolute;top:0;left:0;right:0;height:1.5px;background:var(--grn)}
+.mday.has-ev{cursor:pointer}
+.mday.has-ev:hover{filter:brightness(.97)}
+.mday.smatch{outline:1.5px solid var(--amb);outline-offset:-1px}
+.mday.ev-livre{background:var(--grn2)}
+.mday.ev-aberta{background:var(--amb2)}
+.mday.ev-conf{background:var(--red2)}
+.mday.ev-mix{background:linear-gradient(90deg,var(--grn2) 50%,var(--amb2) 50%)}
+.mday.today.ev-livre{background:linear-gradient(to bottom,#f0fef8 30%,var(--grn2) 30%)}
+.mday.today.ev-aberta{background:linear-gradient(to bottom,#f0fef8 30%,var(--amb2) 30%)}
+.mday.today.ev-conf{background:linear-gradient(to bottom,#f0fef8 30%,var(--red2) 30%)}
+.mdn{font-size:7px;font-family:'DM Mono',monospace;color:var(--tx3);font-weight:500;display:block;line-height:1.3}
+.today .mdn{color:var(--grn);font-weight:700}
+.ev-dots{display:flex;flex-wrap:wrap;gap:1px;margin-top:1px}
+.ev-dot{width:3px;height:3px;border-radius:50%;flex-shrink:0}
+.ev-ct{font-size:6px;font-weight:700;font-family:'DM Mono',monospace;position:absolute;bottom:1px;right:2px;color:var(--tx3);opacity:.8}
+
+/* ── OVERLAY / MODAL base ── */
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:300;align-items:center;justify-content:center;padding:16px}
+.overlay.open{display:flex}
+.modal{background:var(--sur);border-radius:var(--r);width:520px;max-width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.22)}
+.mhdr{padding:12px 14px 8px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:var(--sur);z-index:1}
+.mhdr h3{font-size:13px;font-weight:600}
+.mclose{width:24px;height:24px;border:1px solid var(--bdr);border-radius:var(--rs);background:transparent;cursor:pointer;font-size:14px;color:var(--tx2);display:flex;align-items:center;justify-content:center}
+.mclose:hover{background:var(--sur2)}
+.mbody{padding:12px 14px}
+
+/* Day modal */
+.mdate{font-size:11px;color:var(--tx2);margin-bottom:9px;font-family:'DM Mono',monospace}
+.mconf-box{background:var(--red2);border:1px solid var(--red3);border-radius:var(--rs);padding:7px 10px;margin-bottom:9px;font-size:11px;color:var(--red);line-height:1.5}
+.mconf-box strong{font-weight:600;display:block;margin-bottom:1px}
+.mev{background:var(--sur2);border-radius:var(--rs);padding:9px 11px;margin-bottom:6px;border:1px solid var(--bdr)}
+.mev.mev-conf{border-color:var(--red3);background:#fff8f8}
+.mev-top{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.mev-ico{width:30px;height:30px;border-radius:var(--rs);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;flex-shrink:0;font-family:'DM Mono',monospace}
+.mev-info{flex:1;min-width:0}
+.mev-info h4{font-size:12px;font-weight:500}
+.mev-info p{font-size:10px;color:var(--tx2);margin-top:1px}
+.mev-actions{display:flex;gap:4px;flex-shrink:0}
+.mev-btn{padding:3px 8px;border-radius:var(--rs);font-size:10px;font-weight:500;cursor:pointer;border:1px solid;font-family:inherit}
+.mev-btn.edit{background:var(--blu2);color:var(--blu);border-color:#b5d4f4}
+.mev-btn.del{background:var(--red2);color:var(--red);border-color:var(--red3)}
+.mev-btn:hover{opacity:.8}
+.mev-vbar{display:flex;align-items:center;gap:6px;margin:5px 0}
+.mev-vbar-bg{flex:1;height:5px;background:var(--bdr);border-radius:3px;overflow:hidden}
+.mev-vbar-fill{height:100%;border-radius:3px}
+.mev-vbar-txt{font-size:10px;font-family:'DM Mono',monospace;color:var(--tx2);flex-shrink:0;white-space:nowrap}
+.mev-slots{margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.slot{display:flex;align-items:center;gap:4px;font-size:10px;padding:3px 6px;border-radius:var(--rs)}
+.slot.filled{background:var(--grn2);color:var(--grn)}
+.slot.empty-slot{background:var(--amb2);color:var(--amb);font-style:italic}
+.slot-n{font-family:'DM Mono',monospace;font-size:9px;font-weight:500;flex-shrink:0}
+.bdg{font-size:9px;padding:1px 6px;border-radius:20px;font-weight:500}
+.bdg-conf{background:var(--red2);color:var(--red)}
+
+/* ── FORM MODAL ── */
+.form-modal{width:560px}
+.form-section{margin-bottom:14px}
+.form-section-title{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--tx3);margin-bottom:8px;padding-bottom:5px;border-bottom:1px solid var(--bdr)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.form-row.full{grid-template-columns:1fr}
+.form-group{display:flex;flex-direction:column;gap:3px}
+label{font-size:11px;font-weight:500;color:var(--tx2)}
+input[type=text],input[type=date],select,textarea{padding:7px 10px;border:1px solid var(--bdr);border-radius:var(--rs);font:12px 'DM Sans',sans-serif;color:var(--tx);background:var(--sur2);outline:none;transition:border-color .15s;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--grn3);background:#fff}
+textarea{resize:vertical;min-height:60px}
+.students-list{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.student-row{display:flex;gap:5px;align-items:center}
+.student-row input{flex:1}
+.student-row .slot-status{width:28px;height:28px;border:1px solid var(--bdr);border-radius:var(--rs);background:var(--sur2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;transition:all .12s}
+.student-row .slot-status.filled{background:var(--grn2);border-color:var(--grn3)}
+.student-row .slot-status.open{background:var(--amb2);border-color:var(--amb3)}
+.student-row .rm-btn{width:24px;height:24px;border:1px solid var(--red3);border-radius:var(--rs);background:var(--red2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--red);flex-shrink:0}
+.add-slot-btn{padding:5px 10px;border:1px dashed var(--bdr2);border-radius:var(--rs);background:transparent;cursor:pointer;font:500 11px 'DM Sans',sans-serif;color:var(--tx2);width:100%;margin-top:4px;transition:all .12s}
+.add-slot-btn:hover{background:var(--sur2);border-color:var(--bdr2)}
+.form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;padding-top:12px;border-top:1px solid var(--bdr)}
+.btn{padding:7px 16px;border-radius:var(--rs);font:600 12px 'DM Sans',sans-serif;cursor:pointer;border:1px solid;transition:opacity .15s}
+.btn:hover{opacity:.85}
+.btn-primary{background:var(--grn);color:#fff;border-color:var(--grn)}
+.btn-secondary{background:transparent;color:var(--tx2);border-color:var(--bdr)}
+.btn-danger{background:var(--red2);color:var(--red);border-color:var(--red3)}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:24px;right:24px;padding:10px 16px;border-radius:var(--rs);font-size:12px;font-weight:500;color:#fff;z-index:500;transform:translateY(60px);opacity:0;transition:all .3s;pointer-events:none}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{background:var(--grn)}
+.toast.error{background:var(--red)}
+
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-thumb{background:var(--bdr2);border-radius:3px}
+@media(max-width:700px){.shell{grid-template-columns:1fr}.sidebar{position:relative;height:auto}.stats{grid-template-columns:repeat(2,1fr)}.year-grid{grid-template-columns:repeat(2,1fr)}.form-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="logo">
+    <h1>Calendário de Estágios</h1>
+    <p>Coordenação de Estágios · EPC</p>
+    <span class="logo-tag">Detecção de conflitos ativo</span>
+  </div>
+
+  <button class="add-btn" onclick="openForm(null)">＋ Adicionar grupo EPC</button>
+
+  <div class="data-btns">
+    <button class="data-btn imp" onclick="importData()">📥 Importar JSON</button>
+    <button class="data-btn exp" onclick="exportData()">📤 Exportar JSON</button>
+  </div>
+
+  <div class="srch-wrap">
+    <div class="srch-box" id="srchBox">
+      <span class="srch-ico">🔍</span>
+      <input class="srch-inp" id="srchInp" type="text"
+        placeholder="Buscar local, turma, aluno…"
+        autocomplete="off" spellcheck="false">
+      <button class="srch-clr" id="srchClr" onclick="clearSrch()">✕</button>
+      <div class="drop" id="drop"></div>
+    </div>
+  </div>
+
+  <div id="confAlert"></div>
+
+  <div class="fbox">
+    <div class="flbl">Local / Campo</div>
+    <div id="locList"></div>
+  </div>
+  <div class="fbox">
+    <div class="flbl">Turma</div>
+    <div class="chips" id="turmaChips"></div>
+  </div>
+  <div class="fbox">
+    <div class="flbl">Status</div>
+    <div class="chips">
+      <button class="chip chip-livre" id="chip-livre" onclick="toggleStatus('livre')">✅ Completos</button>
+      <button class="chip chip-aberta" id="chip-aberta" onclick="toggleStatus('aberta')">🟡 Vagas abertas</button>
+      <button class="chip chip-conf" id="chip-conf" onclick="toggleStatus('conf')">⚠ Conflitos</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="flbl" style="margin-bottom:7px">Legenda</div>
+    <div id="legItems"></div>
+    <div style="margin-top:7px;border-top:1px solid var(--bdr);padding-top:7px">
+      <div class="li"><div class="ld" style="background:var(--grn2);border:1.5px solid var(--grn3)"></div>Vagas preenchidas</div>
+      <div class="li"><div class="ld" style="background:var(--amb2);border:1.5px solid var(--amb3)"></div>Vagas em aberto</div>
+      <div class="li"><div class="ld" style="background:var(--red2);border:1.5px solid var(--red3)"></div>Conflito de horário</div>
+    </div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="topbar">
+    <h2 id="pageTitle">Calendário de Estágios</h2>
+    <div id="aqWrap"></div>
+  </div>
+  <div class="stats" id="statsRow"></div>
+  <div id="confBanner"></div>
+  <div class="year-header">
+    <button class="year-nav" onclick="chYear(-1)">&#8592;</button>
+    <span class="year-title" id="yearTitle">2025</span>
+    <button class="year-nav" onclick="chYear(1)">&#8594;</button>
+  </div>
+  <div class="year-grid" id="yearGrid"></div>
+</main>
+</div>
+
+<!-- DAY MODAL -->
+<div class="overlay" id="dayOverlay" onclick="if(event.target===this)closeDayModal()">
+  <div class="modal">
+    <div class="mhdr"><h3 id="dayModalTitle">Grupos</h3><button class="mclose" onclick="closeDayModal()">✕</button></div>
+    <div class="mbody" id="dayModalBody"></div>
+  </div>
+</div>
+
+<!-- FORM MODAL -->
+<div class="overlay" id="formOverlay" onclick="if(event.target===this)closeForm()">
+  <div class="modal form-modal">
+    <div class="mhdr"><h3 id="formTitle">Adicionar grupo EPC</h3><button class="mclose" onclick="closeForm()">✕</button></div>
+    <div class="mbody" id="formBody"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- IMPORT (hidden) -->
+<input type="file" id="importFile" accept=".json" style="display:none" onchange="handleImport(event)">
+
+<script>
+// ── CONFIG ────────────────────────────────────────────────────────
+// Auto-detect: se estiver na Vercel usa API, senão usa localStorage
+const IS_LOCAL = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+const API_BASE = '/api';
+
+const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const MSHT=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const WDS=['D','S','T','Q','Q','S','S'];
+const WDS_FULL=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+
+const LOC_COLOR=['#0b7a5e','#1a4fa0','#9a5800','#5228b0','#c25000','#b83030','#1e6b8a','#6b7200','#007a6b'];
+const LOC_BG   =['#dff5ee','#e4edf8','#fdf0dc','#eeeaff','#fff0e6','#fdeaea','#e0f0f8','#f5f5d0','#d8f5f0'];
+
+// ── LOCAL STORAGE FALLBACK ────────────────────────────────────────
+const STORE_KEY = 'epc_calendar_v3';
+function lsLoad(){ try{ const r=localStorage.getItem(STORE_KEY); return r?JSON.parse(r):null; }catch(e){return null;} }
+function lsSave(d){ try{ localStorage.setItem(STORE_KEY,JSON.stringify(d)); }catch(e){} }
+
+// ── DATA LAYER ────────────────────────────────────────────────────
+let DATA = [];
+let _nextLocalId = 1;
+
+async function apiGet(path) {
+  const r = await fetch(API_BASE + path);
+  if (!r.ok) throw new Error(await r.text());
+  return (await r.json()).data;
+}
+async function apiPost(path, body) {
+  const r = await fetch(API_BASE + path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
+  return (await r.json()).data;
+}
+async function apiPut(path, body) {
+  const r = await fetch(API_BASE + path, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
+  return (await r.json()).data;
+}
+async function apiDelete(path) {
+  const r = await fetch(API_BASE + path, { method:'DELETE' });
+  if (!r.ok) throw new Error(await r.text());
+  return await r.json();
+}
+
+async function loadData() {
+  showLoading(true);
+  try {
+    // Try API first
+    const remote = await apiGet('/grupos');
+    DATA = remote;
+    lsSave(DATA); // cache locally
+    showLoading(false);
+  } catch(e) {
+    console.warn('API indisponível, usando cache local:', e.message);
+    const cached = lsLoad();
+    DATA = cached || [];
+    showLoading(false);
+    if (!cached) showToast('Modo offline — dados não sincronizados', 'error');
+    else showToast('Modo offline — usando cache local', 'error');
+  }
+}
+
+async function saveGrupo(grupo) {
+  try {
+    if (grupo._dbId) {
+      const updated = await apiPut('/grupos/' + grupo._dbId, grupo);
+      DATA = DATA.map(g => g._dbId === grupo._dbId ? updated : g);
+    } else {
+      const created = await apiPost('/grupos', grupo);
+      DATA = DATA.filter(g => g !== grupo);
+      DATA.push(created);
+    }
+    lsSave(DATA);
+    return true;
+  } catch(e) {
+    console.error('Erro ao salvar:', e);
+    showToast('Erro ao salvar no banco: ' + e.message, 'error');
+    return false;
+  }
+}
+
+async function removeGrupo(dbId) {
+  try {
+    await apiDelete('/grupos/' + dbId);
+    DATA = DATA.filter(g => g._dbId !== dbId);
+    lsSave(DATA);
+    return true;
+  } catch(e) {
+    showToast('Erro ao remover: ' + e.message, 'error');
+    return false;
+  }
+}
+
+async function importBulk(grupos) {
+  try {
+    const result = await fetch(API_BASE + '/grupos', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(grupos)
+    });
+    const json = await result.json();
+    DATA = json.data;
+    lsSave(DATA);
+    return true;
+  } catch(e) {
+    showToast('Erro ao importar: ' + e.message, 'error');
+    return false;
+  }
+}
+
+// ── DERIVED ───────────────────────────────────────────────────────
+function getLocs(){ return [...new Set(DATA.map(d=>d.local))].sort(); }
+function getTurmas(){ return [...new Set(DATA.map(d=>d.turma))].sort(); }
+function locIdx(l){ const locs=getLocs(); const i=locs.indexOf(l); return i>=0?i:0; }
+function lc(l){ return LOC_COLOR[locIdx(l)%LOC_COLOR.length]; }
+function lb(l){ return LOC_BG[locIdx(l)%LOC_BG.length]; }
+
+function buildConflicts(){
+  const cmap={};
+  DATA.forEach(g=>g.datas.forEach(d=>{
+    const k=g.local+'|'+d; if(!cmap[k])cmap[k]=[]; cmap[k].push(g);
+  }));
+  return Object.entries(cmap).filter(([,v])=>v.length>1);
+}
+function isConf(g){
+  const ck=new Set(buildConflicts().map(([k])=>k));
+  return g.datas.some(d=>ck.has(g.local+'|'+d));
+}
+function hasAberta(g){ return (g.vagas_abertas||0)>0; }
+
+// ── STATE ─────────────────────────────────────────────────────────
+let selLoc=null,selTurma=null,srchTxt='',selStatus=null,curYear=new Date().getFullYear();
+let editingDbId=null;
+let formSlots=[];
+
+function N(s){ return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
+
+function getF(){
+  const q=N(srchTxt);
+  return DATA.filter(g=>{
+    if(selLoc   &&g.local !==selLoc)   return false;
+    if(selTurma &&g.turma !==selTurma) return false;
+    if(selStatus==='livre'  && hasAberta(g)) return false;
+    if(selStatus==='aberta' && !hasAberta(g)) return false;
+    if(selStatus==='conf'   && !isConf(g))   return false;
+    if(q){
+      const h=N([g.id,g.local,g.turma,g.professor,...(g.alunos||[])].join(' '));
+      if(!h.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+// ── LOADING ───────────────────────────────────────────────────────
+function showLoading(on){
+  let el=document.getElementById('loadingBar');
+  if(!el){
+    el=document.createElement('div');
+    el.id='loadingBar';
+    el.style.cssText='position:fixed;top:0;left:0;right:0;height:3px;background:var(--grn3);z-index:999;transition:opacity .3s;';
+    document.body.appendChild(el);
+  }
+  el.style.opacity=on?'1':'0';
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────
+function showToast(msg,type='success'){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className=`toast ${type} show`;
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+// ── SEARCH ────────────────────────────────────────────────────────
+const inp=document.getElementById('srchInp');
+const drop=document.getElementById('drop');
+const clrBtn=document.getElementById('srchClr');
+
+inp.addEventListener('input',function(){
+  srchTxt=this.value; clrBtn.classList.toggle('vis',srchTxt.length>0);
+  buildDrop(srchTxt); render();
+});
+inp.addEventListener('focus',()=>{ if(srchTxt.trim())buildDrop(srchTxt); });
+inp.addEventListener('keydown',e=>{ if(e.key==='Escape')clearSrch(); if(e.key==='Enter'){drop.classList.remove('open');inp.blur();} });
+document.addEventListener('mousedown',e=>{ if(!document.getElementById('srchBox').contains(e.target))drop.classList.remove('open'); });
+
+function clearSrch(){srchTxt='';inp.value='';clrBtn.classList.remove('vis');drop.classList.remove('open');render();}
+
+function buildDrop(q){
+  if(!q.trim()){drop.classList.remove('open');return;}
+  const qn=N(q); const rows=[];
+  const LOCS=getLocs(); const TURMAS=getTurmas();
+  const mL=LOCS.filter(l=>N(l).includes(qn));
+  if(mL.length){ rows.push('<div class="dg-lbl">Local</div>'); mL.forEach(l=>{const ct=DATA.filter(g=>g.local===l).length;rows.push(`<div class="di" onmousedown="pickLoc('${l.replace(/'/g,"\\'")}')"><span class="di-dot" style="background:${lc(l)}"></span><span class="di-name">${l}</span><span class="di-ct">${ct}</span></div>`);});}
+  const mT=TURMAS.filter(t=>N(t).includes(qn));
+  if(mT.length){ if(rows.length)rows.push('<div class="drop-sep"></div>'); rows.push('<div class="dg-lbl">Turma</div>'); mT.forEach(t=>{const ct=DATA.filter(g=>g.turma===t).length;rows.push(`<div class="di" onmousedown="pickTurma('${t}')"><span class="di-dot" style="background:#5228b0"></span><span class="di-name">${t}</span><span class="di-ct">${ct}</span></div>`);});}
+  const mE=DATA.filter(g=>N(g.id).includes(qn)).slice(0,3);
+  if(mE.length){ if(rows.length)rows.push('<div class="drop-sep"></div>'); rows.push('<div class="dg-lbl">Grupo EPC</div>'); mE.forEach(g=>rows.push(`<div class="di" onmousedown="pickTxt('${g.id}')"><span class="di-dot" style="background:${lc(g.local)}"></span><span class="di-name">${g.id} · ${g.local}</span><span class="di-tag">${g.turma}</span></div>`));}
+  const smap=new Map(); DATA.forEach(g=>(g.alunos||[]).forEach(a=>{if(N(a).includes(qn)&&!smap.has(a))smap.set(a,g);}));
+  if(smap.size){ if(rows.length)rows.push('<div class="drop-sep"></div>'); rows.push('<div class="dg-lbl">Aluno</div>'); [...smap.entries()].slice(0,4).forEach(([a,g])=>rows.push(`<div class="di" onmousedown="pickTxt('${a.replace(/'/g,"\\'")}')"><span class="di-dot" style="background:#6b6860"></span><span class="di-name">${a}</span><span class="di-tag">${g.turma}</span></div>`));}
+  if(!rows.length){drop.classList.remove('open');return;}
+  drop.innerHTML=rows.join(''); drop.classList.add('open');
+}
+function pickLoc(v){selLoc=v;srchTxt=v;inp.value=v;clrBtn.classList.add('vis');drop.classList.remove('open');render();}
+function pickTurma(v){selTurma=v;srchTxt=v;inp.value=v;clrBtn.classList.add('vis');drop.classList.remove('open');render();}
+function pickTxt(v){srchTxt=v;inp.value=v;clrBtn.classList.add('vis');drop.classList.remove('open');render();}
+
+// ── SIDEBAR ───────────────────────────────────────────────────────
+function renderSidebar(){
+  const LOCS=getLocs(); const TURMAS=getTurmas();
+  const cnt={};DATA.forEach(g=>{cnt[g.local]=(cnt[g.local]||0)+1;});
+  let h=`<button class="fbtn ${!selLoc?'on':''}" onclick="setSel('loc',null)"><span class="fd" style="background:var(--grn)"></span><span class="fn">Todos os locais</span><span class="fc">${DATA.length}</span></button>`;
+  LOCS.forEach(l=>{h+=`<button class="fbtn ${selLoc===l?'on':''}" onclick="setSel('loc','${l.replace(/'/g,"\\'")}')"><span class="fd" style="background:${lc(l)}"></span><span class="fn">${l}</span><span class="fc">${cnt[l]||0}</span></button>`;});
+  document.getElementById('locList').innerHTML=h;
+  document.getElementById('turmaChips').innerHTML=TURMAS.map(t=>`<button class="chip ${selTurma===t?'on':''}" onclick="setSel('turma','${t}')">${t}</button>`).join('');
+  ['livre','aberta','conf'].forEach(s=>{ document.getElementById('chip-'+s).className='chip chip-'+s+(selStatus===s?' on':''); });
+  document.getElementById('legItems').innerHTML=LOCS.map(l=>`<div class="li"><div class="ld" style="background:${lb(l)};border:1.5px solid ${lc(l)}"></div>${l}</div>`).join('');
+  const C=buildConflicts();
+  document.getElementById('confAlert').innerHTML=C.length?`<div class="c-alert" onclick="selStatus='conf';render()">⚠ <strong>${C.length} conflito${C.length>1?'s':''}</strong> — clique para filtrar.</div>`:'';
+}
+
+// ── STATS ─────────────────────────────────────────────────────────
+function renderStats(){
+  const f=getF();
+  const abertas=f.reduce((s,g)=>s+(g.vagas_abertas||0),0);
+  const prench=f.reduce((s,g)=>s+(g.vagas_preenchidas||0),0);
+  const total=f.reduce((s,g)=>s+(g.vagas_total||0),0);
+  const conf=f.filter(isConf).length;
+  document.getElementById('statsRow').innerHTML=`
+    <div class="stat"><div class="slab">Grupos</div><div class="sv cg">${f.length}</div></div>
+    <div class="stat"><div class="slab">Vagas total</div><div class="sv cb">${total}</div></div>
+    <div class="stat"><div class="slab">Preenchidas</div><div class="sv cg">${prench}</div></div>
+    <div class="stat"><div class="slab">Em aberto</div><div class="sv ca">${abertas}</div></div>
+    <div class="stat"><div class="slab">Conflitos</div><div class="sv cr">${conf}</div></div>`;
+}
+
+// ── CONFLICT BANNER ───────────────────────────────────────────────
+function renderConfBanner(){
+  const f=getF(); const C=buildConflicts();
+  const myC=C.filter(([,v])=>v.some(g=>f.includes(g)));
+  const el=document.getElementById('confBanner');
+  if(!myC.length){el.innerHTML='';return;}
+  const chips=myC.map(([k,v])=>{const[loc,d]=k.split('|');const dt=new Date(d+'T12:00:00');return `<span class="cc" onclick="openDayModal('${d}')">⚠ ${loc.replace('Hospital ','')} · ${dt.getDate()}/${dt.getMonth()+1}</span>`;}).join('');
+  el.innerHTML=`<div class="conf-banner"><strong>⚠ ${myC.length} conflito${myC.length>1?'s':''}:</strong> ${chips}</div>`;
+}
+
+function renderAQ(){
+  const el=document.getElementById('aqWrap');
+  if(!srchTxt.trim()){el.innerHTML='';return;}
+  el.innerHTML=`<span class="aq">🔍 "${srchTxt}" <button onclick="clearSrch()">✕</button></span>`;
+}
+
+// ── YEAR CALENDAR ─────────────────────────────────────────────────
+function renderYear(){
+  document.getElementById('yearTitle').textContent=curYear;
+  const f=getF(); const qn=N(srchTxt);
+  const evMap={};
+  f.forEach(g=>g.datas.forEach(d=>{if(!evMap[d])evMap[d]=[];evMap[d].push(g);}));
+  const C=buildConflicts(); const CK=new Set(C.map(([k])=>k));
+  let html='';
+  for(let m=0;m<12;m++){
+    const fd=new Date(curYear,m,1).getDay();
+    const dim=new Date(curYear,m+1,0).getDate();
+    const today=new Date();
+    html+=`<div class="mcal"><div class="mcal-hdr">${MSHT[m]} ${curYear}</div>
+      <div class="mcal-wds">${WDS.map(w=>`<div class="mcal-wd">${w}</div>`).join('')}</div>
+      <div class="mcal-days">`;
+    for(let i=0;i<fd;i++) html+=`<div class="mday empty"></div>`;
+    for(let d=1;d<=dim;d++){
+      const ds=`${curYear}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const evs=evMap[ds]||[];
+      const isT=today.getFullYear()===curYear&&today.getMonth()===m&&today.getDate()===d;
+      const hasConf=evs.some(g=>g.datas.some(dd=>CK.has(g.local+'|'+dd)));
+      const hasOpen=evs.some(hasAberta);
+      const allFull=evs.length&&!hasOpen&&!hasConf;
+      const isMatch=qn&&evs.some(g=>N([g.id,g.local,g.turma,g.professor,...(g.alunos||[])].join(' ')).includes(qn));
+      let evClass='';
+      if(evs.length){ evClass=hasConf?'ev-conf':(hasOpen&&allFull)?'ev-mix':hasOpen?'ev-aberta':'ev-livre'; }
+      const cls=['mday',isT?'today':'',evs.length?'has-ev':'',evClass,isMatch?'smatch':''].filter(Boolean).join(' ');
+      const dotColors=[...new Set(evs.map(g=>hasConf&&g.datas.some(dd=>CK.has(g.local+'|'+dd))?'var(--red)':hasAberta(g)?'var(--amb)':lc(g.local)))];
+      const dots=evs.length?`<div class="ev-dots">${dotColors.slice(0,4).map(c=>`<span class="ev-dot" style="background:${c}"></span>`).join('')}</div>${evs.length>1?`<span class="ev-ct">${evs.length}</span>`:''}`:'' ;
+      html+=`<div class="${cls}" ${evs.length?`onclick="openDayModal('${ds}')"`:''}><span class="mdn">${d}</span>${dots}</div>`;
+    }
+    html+='</div></div>';
+  }
+  document.getElementById('yearGrid').innerHTML=html;
+
+  if(!DATA.length){
+    document.getElementById('yearGrid').innerHTML=`
+      <div style="grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;gap:12px">
+        <div style="font-size:48px;opacity:.25">📅</div>
+        <p style="font-size:15px;font-weight:600;color:var(--tx2)">Nenhum grupo cadastrado ainda</p>
+        <p style="font-size:13px;color:var(--tx3);max-width:320px;line-height:1.6">Clique em <strong style="color:var(--grn)">＋ Adicionar grupo EPC</strong> na barra lateral para começar.</p>
+        <button onclick="openForm(null)" style="margin-top:8px;padding:9px 20px;background:var(--grn);color:#fff;border:none;border-radius:var(--rs);font:600 13px 'DM Sans',sans-serif;cursor:pointer">＋ Adicionar primeiro grupo</button>
+      </div>`;
+  }
+}
+
+// ── DAY MODAL ─────────────────────────────────────────────────────
+function openDayModal(ds){
+  const evs=DATA.filter(g=>g.datas.includes(ds));
+  if(!evs.length)return;
+  const d=new Date(ds+'T12:00:00');
+  document.getElementById('dayModalTitle').textContent=`${d.getDate()} de ${MONTHS[d.getMonth()]} de ${d.getFullYear()}`;
+  const C=buildConflicts(); const CK=new Set(C.map(([k])=>k));
+  const dayC=C.filter(([k])=>k.endsWith('|'+ds));
+  let confHtml='';
+  if(dayC.length) confHtml=`<div class="mconf-box"><strong>⚠ Conflito neste dia</strong>${dayC.map(([k,v])=>`<br>${k.split('|')[0]}: ${v.map(g=>g.id).join(', ')}`).join('')}</div>`;
+  document.getElementById('dayModalBody').innerHTML=confHtml+
+    `<div class="mdate">${evs.length} grupo${evs.length>1?'s':''} · ${WDS_FULL[d.getDay()]}</div>`+
+    evs.map(g=>{
+      const isA=hasAberta(g); const isC=g.datas.some(dd=>CK.has(g.local+'|'+dd));
+      const pct=g.vagas_total?Math.round((g.vagas_preenchidas||0)/g.vagas_total*100):0;
+      const bar=isA?'var(--amb3)':'var(--grn3)';
+      let slots='';
+      for(let i=0;i<(g.vagas_total||0);i++){
+        const n=(g.alunos||[])[i];
+        slots+=n?`<div class="slot filled"><span class="slot-n">${i+1}</span> 👤 ${n}</div>`
+                :`<div class="slot empty-slot"><span class="slot-n">${i+1}</span> 🟡 Vaga em aberto</div>`;
+      }
+      return `<div class="mev ${isC?'mev-conf':''}">
+        <div class="mev-top">
+          <div class="mev-ico" style="background:${lb(g.local)};color:${lc(g.local)}">${g.id}</div>
+          <div class="mev-info"><h4>${g.local} ${isC?'<span class="bdg bdg-conf">⚠</span>':''}</h4>
+            <p>${g.turma} · ${g.horario}${g.professor?' · '+g.professor:''}</p></div>
+          <div class="mev-actions">
+            <button class="mev-btn edit" onclick="closeDayModal();openForm(${g._dbId})">✏️ Editar</button>
+            <button class="mev-btn del" onclick="confirmDelete(${g._dbId},'${g.id}')">🗑</button>
+          </div>
+        </div>
+        <div class="mev-vbar"><div class="mev-vbar-bg"><div class="mev-vbar-fill" style="width:${pct}%;background:${bar};height:100%"></div></div>
+          <span class="mev-vbar-txt">${g.vagas_preenchidas||0}/${g.vagas_total||0} ${isA?'· <b style="color:var(--amb)">'+(g.vagas_abertas)+' aberta'+(g.vagas_abertas>1?'s':'')+'</b>':'· <b style="color:var(--grn)">completo</b>'}</span></div>
+        ${slots?`<div class="mev-slots">${slots}</div>`:''}
+      </div>`;
+    }).join('');
+  document.getElementById('dayOverlay').classList.add('open');
+}
+function closeDayModal(){ document.getElementById('dayOverlay').classList.remove('open'); }
+
+// ── DELETE ────────────────────────────────────────────────────────
+async function confirmDelete(dbId, code){
+  if(!confirm(`Remover ${code}?`)) return;
+  const ok = await removeGrupo(dbId);
+  if(ok){ closeDayModal(); showToast(`${code} removido`); render(); }
+}
+
+// ── FORM ──────────────────────────────────────────────────────────
+function openForm(dbId){
+  editingDbId = dbId || null;
+  const g = dbId ? DATA.find(x=>x._dbId===dbId) : null;
+  document.getElementById('formTitle').textContent = g ? `Editar ${g.id}` : 'Adicionar grupo EPC';
+  formSlots = [];
+  if(g){
+    for(let i=0;i<(g.vagas_total||0);i++){
+      const name=(g.alunos||[])[i]||'';
+      formSlots.push({name, status: name?'filled':'open'});
+    }
+  } else { formSlots=[{name:'',status:'open'}]; }
+
+  const datas=(g?g.datas:[''])[0]||'';
+  document.getElementById('formBody').innerHTML=`
+    <div class="form-section">
+      <div class="form-section-title">Identificação</div>
+      <div class="form-row">
+        <div class="form-group"><label>Código EPC *</label><input type="text" id="f-epc" placeholder="Ex: EPC-01" value="${g?g.id:''}"></div>
+        <div class="form-group"><label>Turma *</label><input type="text" id="f-turma" placeholder="Ex: ENF57" value="${g?g.turma:''}"></div>
+      </div>
+      <div class="form-row full">
+        <div class="form-group"><label>Local / Campo de estágio *</label><input type="text" id="f-local" placeholder="Ex: Hospital Dom Hélder" value="${g?g.local:''}"></div>
+      </div>
+    </div>
+    <div class="form-section">
+      <div class="form-section-title">Agenda</div>
+      <div class="form-row">
+        <div class="form-group"><label>Data do estágio *</label><input type="date" id="f-data" value="${datas}"></div>
+        <div class="form-group"><label>Horário</label><input type="text" id="f-hora" placeholder="08:00–17:00" value="${g?g.horario:'08:00–17:00'}"></div>
+      </div>
+      <div class="form-row full">
+        <div class="form-group"><label>Professor / Preceptor</label><input type="text" id="f-prof" placeholder="Nome do professor" value="${g?g.professor:''}"></div>
+      </div>
+    </div>
+    <div class="form-section">
+      <div class="form-section-title">Vagas e alunos</div>
+      <div class="students-list" id="slotsList"></div>
+      <button class="add-slot-btn" onclick="addSlot()">＋ Adicionar vaga</button>
+    </div>
+    <div class="form-actions">
+      ${g?`<button class="btn btn-danger" onclick="confirmDeleteFull(${g._dbId},'${g.id}')">Excluir grupo</button>`:''}
+      <button class="btn btn-secondary" onclick="closeForm()">Cancelar</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveForm()">💾 Salvar</button>
+    </div>`;
+  renderSlots();
+  document.getElementById('formOverlay').classList.add('open');
+}
+
+function renderSlots(){
+  document.getElementById('slotsList').innerHTML=formSlots.map((s,i)=>`
+    <div class="student-row">
+      <span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--tx3);min-width:16px">${i+1}</span>
+      <input type="text" value="${s.name}" placeholder="Nome do aluno (vazio = vaga aberta)"
+        oninput="formSlots[${i}].name=this.value;formSlots[${i}].status=this.value?'filled':'open';updateSlotIcon(${i})">
+      <div class="slot-status ${s.name?'filled':'open'}" id="slot-ico-${i}" title="${s.name?'Preenchida':'Em aberto'}">${s.name?'✅':'🟡'}</div>
+      <button class="rm-btn" onclick="removeSlot(${i})">✕</button>
+    </div>`).join('');
+}
+function updateSlotIcon(i){
+  const el=document.getElementById('slot-ico-'+i); if(!el)return;
+  const filled=!!formSlots[i].name;
+  el.className='slot-status '+(filled?'filled':'open'); el.textContent=filled?'✅':'🟡';
+}
+function addSlot(){ formSlots.push({name:'',status:'open'}); renderSlots(); }
+function removeSlot(i){ formSlots.splice(i,1); renderSlots(); }
+
+async function saveForm(){
+  const epc=document.getElementById('f-epc').value.trim();
+  const turma=document.getElementById('f-turma').value.trim();
+  const local=document.getElementById('f-local').value.trim();
+  const data=document.getElementById('f-data').value;
+  const hora=document.getElementById('f-hora').value.trim();
+  const prof=document.getElementById('f-prof').value.trim();
+  if(!epc||!turma||!local||!data){ showToast('Preencha os campos obrigatórios (*)','error'); return; }
+
+  const alunos=formSlots.map(s=>s.name.trim()).filter(Boolean);
+  const vagas_abertas=formSlots.filter(s=>!s.name.trim()).length;
+  const vagas_preenchidas=alunos.length;
+  const vagas_total=formSlots.length;
+
+  const grupo={
+    _dbId: editingDbId,
+    id:epc, turma, local,
+    professor:prof, horario:hora,
+    alunos, vagas_total, vagas_abertas, vagas_preenchidas,
+    datas:[data], sheet:turma
+  };
+
+  const btn=document.getElementById('saveBtn');
+  btn.textContent='Salvando…'; btn.disabled=true;
+
+  const ok = await saveGrupo(grupo);
+  btn.textContent='💾 Salvar'; btn.disabled=false;
+
+  if(ok){
+    closeForm();
+    showToast(editingDbId?`${epc} atualizado`:`${epc} adicionado`);
+    render();
+  }
+}
+
+async function confirmDeleteFull(dbId,code){
+  if(!confirm(`Remover todos os registros de ${code}?`))return;
+  const ok=await removeGrupo(dbId);
+  if(ok){ closeForm(); showToast(`${code} removido`); render(); }
+}
+function closeForm(){ document.getElementById('formOverlay').classList.remove('open'); editingDbId=null; }
+
+// ── EXPORT / IMPORT ───────────────────────────────────────────────
+function exportData(){
+  const json=JSON.stringify(DATA,null,2);
+  const blob=new Blob([json],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url;
+  a.download=`estagios_backup_${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(url);
+  showToast('Backup exportado');
+}
+function importData(){ document.getElementById('importFile').click(); }
+async function handleImport(e){
+  const file=e.target.files[0]; if(!file)return;
+  const reader=new FileReader();
+  reader.onload=async function(ev){
+    try{
+      const parsed=JSON.parse(ev.target.result);
+      if(!Array.isArray(parsed)){showToast('Arquivo inválido','error');return;}
+      if(!confirm(`Substituir TODOS os dados por ${parsed.length} grupos do arquivo?`))return;
+      showLoading(true);
+      const ok=await importBulk(parsed);
+      showLoading(false);
+      if(ok){ showToast(`${parsed.length} grupos importados`); render(); }
+    }catch(err){ showToast('Erro ao ler arquivo','error'); }
+  };
+  reader.readAsText(file);
+  e.target.value='';
+}
+
+// ── CONTROLS ─────────────────────────────────────────────────────
+function setSel(t,v){
+  if(t==='loc')  selLoc  =selLoc===v?null:v;
+  if(t==='turma')selTurma=selTurma===v?null:v;
+  render();
+}
+function toggleStatus(s){ selStatus=selStatus===s?null:s; render(); }
+function chYear(d){ curYear+=d; render(); }
+
+// ── RENDER ────────────────────────────────────────────────────────
+function render(){
+  renderSidebar(); renderStats(); renderConfBanner(); renderAQ(); renderYear();
+}
+
+// ── BOOT ─────────────────────────────────────────────────────────
+loadData().then(()=>render());
+</script>
+</body>
+</html>
