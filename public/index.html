@@ -306,134 +306,74 @@ textarea{resize:vertical;min-height:60px}
 <input type="file" id="importFile" accept=".json" style="display:none" onchange="handleImport(event)">
 
 <script>
-// ── MODO: detecta automaticamente se está na Vercel ou local ──────
-// Na Vercel → usa API REST + PostgreSQL  (dados persistem para todos)
-// Local/arquivo → usa localStorage       (dados ficam no navegador)
-const USE_API = (
-  window.location.protocol !== 'file:' &&
-  !['localhost','127.0.0.1'].includes(window.location.hostname) === false
-    ? false
-    : window.location.protocol !== 'file:'
-) && window.location.hostname !== '' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-
-// Simplificado: só usa API se NÃO for file:// E NÃO for localhost
-const API_MODE = window.location.protocol !== 'file:' &&
-                 window.location.hostname !== 'localhost' &&
-                 window.location.hostname !== '127.0.0.1' &&
-                 window.location.hostname !== '';
-
 const API_BASE = '/api';
-const STORE_KEY = 'epc_calendar_v3';
 
 const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const MSHT=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const WDS=['D','S','T','Q','Q','S','S'];
 const WDS_FULL=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-
 const LOC_COLOR=['#0b7a5e','#1a4fa0','#9a5800','#5228b0','#c25000','#b83030','#1e6b8a','#6b7200','#007a6b'];
 const LOC_BG   =['#dff5ee','#e4edf8','#fdf0dc','#eeeaff','#fff0e6','#fdeaea','#e0f0f8','#f5f5d0','#d8f5f0'];
 
-// ── STORAGE LOCAL ─────────────────────────────────────────────────
-function lsLoad(){ try{ const r=localStorage.getItem(STORE_KEY); return r?JSON.parse(r):null; }catch(e){return null;} }
-function lsSave(d){ try{ localStorage.setItem(STORE_KEY,JSON.stringify(d)); }catch(e){} }
-
-// ── DATA ──────────────────────────────────────────────────────────
 let DATA = [];
 
-// ── API HELPERS ───────────────────────────────────────────────────
+// ── API ───────────────────────────────────────────────────────────
 async function apiReq(method, path, body){
   const opts = { method, headers:{'Content-Type':'application/json'} };
   if(body !== undefined) opts.body = JSON.stringify(body);
   const r = await fetch(API_BASE + path, opts);
-  if(!r.ok){ const t=await r.text(); throw new Error(t); }
+  if(!r.ok) throw new Error(await r.text());
   return await r.json();
 }
 
-// ── LOAD ──────────────────────────────────────────────────────────
 async function loadData(){
   showLoading(true);
-  if(API_MODE){
-    try{
-      const res = await apiReq('GET','/grupos');
-      DATA = res.data || [];
-      lsSave(DATA);
-    } catch(e){
-      console.warn('API indisponível, usando cache:', e.message);
-      DATA = lsLoad() || [];
-      console.warn('Modo offline — usando cache local');
-    }
-  } else {
-    // Modo local: usa só localStorage, sem tentar API
-    DATA = lsLoad() || [];
+  try{
+    const res = await apiReq('GET', '/grupos');
+    DATA = res.data || [];
+  } catch(e){
+    console.error('Erro ao carregar dados:', e);
+    showError('Não foi possível conectar ao banco de dados.<br>Verifique se a variável <b>POSTGRES_URL</b> está configurada nas Environment Variables da Vercel.');
   }
   showLoading(false);
 }
 
-// ── SAVE ──────────────────────────────────────────────────────────
 async function saveGrupo(grupo){
-  if(API_MODE){
-    try{
-      let saved;
-      if(grupo._dbId){
-        saved = (await apiReq('PUT','/grupos/'+grupo._dbId, grupo)).data;
-        DATA = DATA.map(g=>g._dbId===grupo._dbId ? saved : g);
-      } else {
-        saved = (await apiReq('POST','/grupos', grupo)).data;
-        DATA.push(saved);
-      }
-      lsSave(DATA);
-      return true;
-    } catch(e){
-      showToast('Erro ao salvar: '+e.message,'error');
-      return false;
-    }
-  } else {
-    // Local: gera id local e salva no localStorage
+  try{
+    let saved;
     if(grupo._dbId){
-      DATA = DATA.map(g=>g._dbId===grupo._dbId ? grupo : g);
+      saved = (await apiReq('PUT', '/grupos/'+grupo._dbId, grupo)).data;
+      DATA = DATA.map(g => g._dbId===grupo._dbId ? saved : g);
     } else {
-      grupo._dbId = Date.now();
-      DATA.push(grupo);
+      saved = (await apiReq('POST', '/grupos', grupo)).data;
+      DATA.push(saved);
     }
-    lsSave(DATA);
     return true;
+  } catch(e){
+    showToast('Erro ao salvar: '+e.message, 'error');
+    return false;
   }
 }
 
 async function removeGrupo(dbId){
-  if(API_MODE){
-    try{
-      await apiReq('DELETE','/grupos/'+dbId);
-      DATA = DATA.filter(g=>g._dbId!==dbId);
-      lsSave(DATA);
-      return true;
-    } catch(e){
-      showToast('Erro ao remover: '+e.message,'error');
-      return false;
-    }
-  } else {
-    DATA = DATA.filter(g=>g._dbId!==dbId);
-    lsSave(DATA);
+  try{
+    await apiReq('DELETE', '/grupos/'+dbId);
+    DATA = DATA.filter(g => g._dbId !== dbId);
     return true;
+  } catch(e){
+    showToast('Erro ao remover: '+e.message, 'error');
+    return false;
   }
 }
 
 async function importBulk(grupos){
-  if(API_MODE){
-    try{
-      const res = await apiReq('POST','/grupos', grupos);
-      DATA = res.data || [];
-      lsSave(DATA);
-      return true;
-    } catch(e){
-      showToast('Erro ao importar: '+e.message,'error');
-      return false;
-    }
-  } else {
-    // Local: substitui tudo, atribui ids locais
-    DATA = grupos.map((g,i)=>({...g, _dbId: g._dbId||Date.now()+i}));
-    lsSave(DATA);
+  try{
+    const res = await apiReq('POST', '/grupos', grupos);
+    DATA = res.data || [];
     return true;
+  } catch(e){
+    showToast('Erro ao importar: '+e.message, 'error');
+    return false;
   }
 }
 
