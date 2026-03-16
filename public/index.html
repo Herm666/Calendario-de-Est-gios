@@ -218,7 +218,7 @@ textarea{resize:vertical;min-height:60px}
     <span class="logo-tag">Detecção de conflitos ativo</span>
   </div>
 
-  <button class="add-btn" onclick="openForm(null)">＋ Adicionar grupo EPC</button>
+  <button class="add-btn" onclick="openForm(null)">＋ Adicionar grupo</button>
 
   <div class="data-btns">
     <button class="data-btn imp" onclick="importData()">📥 Importar JSON</button>
@@ -294,7 +294,7 @@ textarea{resize:vertical;min-height:60px}
 <!-- FORM MODAL -->
 <div class="overlay" id="formOverlay" onclick="if(event.target===this)closeForm()">
   <div class="modal form-modal">
-    <div class="mhdr"><h3 id="formTitle">Adicionar grupo EPC</h3><button class="mclose" onclick="closeForm()">✕</button></div>
+    <div class="mhdr"><h3 id="formTitle">Adicionar novo grupo</h3><button class="mclose" onclick="closeForm()">✕</button></div>
     <div class="mbody" id="formBody"></div>
   </div>
 </div>
@@ -360,7 +360,7 @@ async function loadData(){
     } catch(e){
       console.warn('API indisponível, usando cache:', e.message);
       DATA = lsLoad() || [];
-      showToast('Modo offline — usando cache local','error');
+      console.warn('Modo offline — usando cache local');
     }
   } else {
     // Modo local: usa só localStorage, sem tentar API
@@ -587,7 +587,7 @@ function renderYear(){
       <div style="grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;gap:12px">
         <div style="font-size:48px;opacity:.25">📅</div>
         <p style="font-size:15px;font-weight:600;color:var(--tx2)">Nenhum grupo cadastrado ainda</p>
-        <p style="font-size:13px;color:var(--tx3);max-width:320px;line-height:1.6">Clique em <strong style="color:var(--grn)">＋ Adicionar grupo EPC</strong> na barra lateral para começar.</p>
+        <p style="font-size:13px;color:var(--tx3);max-width:320px;line-height:1.6">Clique em <strong style="color:var(--grn)">＋ Adicionar grupo</strong> na barra lateral para começar.</p>
         <button onclick="openForm(null)" style="margin-top:8px;padding:9px 20px;background:var(--grn);color:#fff;border:none;border-radius:var(--rs);font:600 13px 'DM Sans',sans-serif;cursor:pointer">＋ Adicionar primeiro grupo</button>
       </div>`;
     return;
@@ -673,7 +673,7 @@ async function confirmDelete(dbId, code){
 function openForm(dbId){
   editingDbId = dbId !== null && dbId !== undefined ? dbId : null;
   const g = editingDbId !== null ? DATA.find(x=>x._dbId===editingDbId) : null;
-  document.getElementById('formTitle').textContent = g ? `Editar ${g.id}` : 'Adicionar grupo EPC';
+  document.getElementById('formTitle').textContent = g ? `Editar ${g.id}` : 'Adicionar novo grupo';
   formSlots = [];
   if(g){
     for(let i=0;i<(g.vagas_total||0);i++){
