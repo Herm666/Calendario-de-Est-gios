@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Calendário de Estágios</title>
+<title>Calendário EPC — Estágios</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -193,6 +193,8 @@ textarea{resize:vertical;min-height:60px}
 .btn-primary{background:var(--grn);color:#fff;border-color:var(--grn)}
 .btn-secondary{background:transparent;color:var(--tx2);border-color:var(--bdr)}
 .btn-danger{background:var(--red2);color:var(--red);border-color:var(--red3)}
+.btn-warning{background:var(--amb2);color:var(--amb);border-color:var(--amb3)}
+.form-actions-left{margin-right:auto;display:flex;gap:6px}
 
 /* ── TOAST ── */
 .toast{position:fixed;bottom:24px;right:24px;padding:10px 16px;border-radius:var(--rs);font-size:12px;font-weight:500;color:#fff;z-index:500;transform:translateY(60px);opacity:0;transition:all .3s;pointer-events:none}
@@ -211,7 +213,7 @@ textarea{resize:vertical;min-height:60px}
 <!-- SIDEBAR -->
 <aside class="sidebar">
   <div class="logo">
-    <h1>Calendário de Estágios</h1>
+    <h1>Emergência e Pacientes Críticos</h1>
     <p>Coordenação de Estágios · EPC</p>
     <span class="logo-tag">Detecção de conflitos ativo</span>
   </div>
@@ -304,10 +306,24 @@ textarea{resize:vertical;min-height:60px}
 <input type="file" id="importFile" accept=".json" style="display:none" onchange="handleImport(event)">
 
 <script>
-// ── CONFIG ────────────────────────────────────────────────────────
-// Auto-detect: se estiver na Vercel usa API, senão usa localStorage
-const IS_LOCAL = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+// ── MODO: detecta automaticamente se está na Vercel ou local ──────
+// Na Vercel → usa API REST + PostgreSQL  (dados persistem para todos)
+// Local/arquivo → usa localStorage       (dados ficam no navegador)
+const USE_API = (
+  window.location.protocol !== 'file:' &&
+  !['localhost','127.0.0.1'].includes(window.location.hostname) === false
+    ? false
+    : window.location.protocol !== 'file:'
+) && window.location.hostname !== '' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+
+// Simplificado: só usa API se NÃO for file:// E NÃO for localhost
+const API_MODE = window.location.protocol !== 'file:' &&
+                 window.location.hostname !== 'localhost' &&
+                 window.location.hostname !== '127.0.0.1' &&
+                 window.location.hostname !== '';
+
 const API_BASE = '/api';
+const STORE_KEY = 'epc_calendar_v3';
 
 const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const MSHT=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -317,99 +333,107 @@ const WDS_FULL=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const LOC_COLOR=['#0b7a5e','#1a4fa0','#9a5800','#5228b0','#c25000','#b83030','#1e6b8a','#6b7200','#007a6b'];
 const LOC_BG   =['#dff5ee','#e4edf8','#fdf0dc','#eeeaff','#fff0e6','#fdeaea','#e0f0f8','#f5f5d0','#d8f5f0'];
 
-// ── LOCAL STORAGE FALLBACK ────────────────────────────────────────
-const STORE_KEY = 'epc_calendar_v3';
+// ── STORAGE LOCAL ─────────────────────────────────────────────────
 function lsLoad(){ try{ const r=localStorage.getItem(STORE_KEY); return r?JSON.parse(r):null; }catch(e){return null;} }
 function lsSave(d){ try{ localStorage.setItem(STORE_KEY,JSON.stringify(d)); }catch(e){} }
 
-// ── DATA LAYER ────────────────────────────────────────────────────
+// ── DATA ──────────────────────────────────────────────────────────
 let DATA = [];
-let _nextLocalId = 1;
 
-async function apiGet(path) {
-  const r = await fetch(API_BASE + path);
-  if (!r.ok) throw new Error(await r.text());
-  return (await r.json()).data;
-}
-async function apiPost(path, body) {
-  const r = await fetch(API_BASE + path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-  if (!r.ok) throw new Error(await r.text());
-  return (await r.json()).data;
-}
-async function apiPut(path, body) {
-  const r = await fetch(API_BASE + path, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-  if (!r.ok) throw new Error(await r.text());
-  return (await r.json()).data;
-}
-async function apiDelete(path) {
-  const r = await fetch(API_BASE + path, { method:'DELETE' });
-  if (!r.ok) throw new Error(await r.text());
+// ── API HELPERS ───────────────────────────────────────────────────
+async function apiReq(method, path, body){
+  const opts = { method, headers:{'Content-Type':'application/json'} };
+  if(body !== undefined) opts.body = JSON.stringify(body);
+  const r = await fetch(API_BASE + path, opts);
+  if(!r.ok){ const t=await r.text(); throw new Error(t); }
   return await r.json();
 }
 
-async function loadData() {
+// ── LOAD ──────────────────────────────────────────────────────────
+async function loadData(){
   showLoading(true);
-  try {
-    // Try API first
-    const remote = await apiGet('/grupos');
-    DATA = remote;
-    lsSave(DATA); // cache locally
-    showLoading(false);
-  } catch(e) {
-    console.warn('API indisponível, usando cache local:', e.message);
-    const cached = lsLoad();
-    DATA = cached || [];
-    showLoading(false);
-    if (!cached) showToast('Modo offline — dados não sincronizados', 'error');
-    else showToast('Modo offline — usando cache local', 'error');
+  if(API_MODE){
+    try{
+      const res = await apiReq('GET','/grupos');
+      DATA = res.data || [];
+      lsSave(DATA);
+    } catch(e){
+      console.warn('API indisponível, usando cache:', e.message);
+      DATA = lsLoad() || [];
+      showToast('Modo offline — usando cache local','error');
+    }
+  } else {
+    // Modo local: usa só localStorage, sem tentar API
+    DATA = lsLoad() || [];
   }
+  showLoading(false);
 }
 
-async function saveGrupo(grupo) {
-  try {
-    if (grupo._dbId) {
-      const updated = await apiPut('/grupos/' + grupo._dbId, grupo);
-      DATA = DATA.map(g => g._dbId === grupo._dbId ? updated : g);
+// ── SAVE ──────────────────────────────────────────────────────────
+async function saveGrupo(grupo){
+  if(API_MODE){
+    try{
+      let saved;
+      if(grupo._dbId){
+        saved = (await apiReq('PUT','/grupos/'+grupo._dbId, grupo)).data;
+        DATA = DATA.map(g=>g._dbId===grupo._dbId ? saved : g);
+      } else {
+        saved = (await apiReq('POST','/grupos', grupo)).data;
+        DATA.push(saved);
+      }
+      lsSave(DATA);
+      return true;
+    } catch(e){
+      showToast('Erro ao salvar: '+e.message,'error');
+      return false;
+    }
+  } else {
+    // Local: gera id local e salva no localStorage
+    if(grupo._dbId){
+      DATA = DATA.map(g=>g._dbId===grupo._dbId ? grupo : g);
     } else {
-      const created = await apiPost('/grupos', grupo);
-      DATA = DATA.filter(g => g !== grupo);
-      DATA.push(created);
+      grupo._dbId = Date.now();
+      DATA.push(grupo);
     }
     lsSave(DATA);
     return true;
-  } catch(e) {
-    console.error('Erro ao salvar:', e);
-    showToast('Erro ao salvar no banco: ' + e.message, 'error');
-    return false;
   }
 }
 
-async function removeGrupo(dbId) {
-  try {
-    await apiDelete('/grupos/' + dbId);
-    DATA = DATA.filter(g => g._dbId !== dbId);
+async function removeGrupo(dbId){
+  if(API_MODE){
+    try{
+      await apiReq('DELETE','/grupos/'+dbId);
+      DATA = DATA.filter(g=>g._dbId!==dbId);
+      lsSave(DATA);
+      return true;
+    } catch(e){
+      showToast('Erro ao remover: '+e.message,'error');
+      return false;
+    }
+  } else {
+    DATA = DATA.filter(g=>g._dbId!==dbId);
     lsSave(DATA);
     return true;
-  } catch(e) {
-    showToast('Erro ao remover: ' + e.message, 'error');
-    return false;
   }
 }
 
-async function importBulk(grupos) {
-  try {
-    const result = await fetch(API_BASE + '/grupos', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(grupos)
-    });
-    const json = await result.json();
-    DATA = json.data;
+async function importBulk(grupos){
+  if(API_MODE){
+    try{
+      const res = await apiReq('POST','/grupos', grupos);
+      DATA = res.data || [];
+      lsSave(DATA);
+      return true;
+    } catch(e){
+      showToast('Erro ao importar: '+e.message,'error');
+      return false;
+    }
+  } else {
+    // Local: substitui tudo, atribui ids locais
+    DATA = grupos.map((g,i)=>({...g, _dbId: g._dbId||Date.now()+i}));
     lsSave(DATA);
     return true;
-  } catch(e) {
-    showToast('Erro ao importar: ' + e.message, 'error');
-    return false;
   }
 }
 
@@ -434,9 +458,9 @@ function isConf(g){
 function hasAberta(g){ return (g.vagas_abertas||0)>0; }
 
 // ── STATE ─────────────────────────────────────────────────────────
-let selLoc=null,selTurma=null,srchTxt='',selStatus=null,curYear=new Date().getFullYear();
-let editingDbId=null;
-let formSlots=[];
+let selLoc=null, selTurma=null, srchTxt='', selStatus=null;
+let curYear = new Date().getFullYear();
+let editingDbId=null, formSlots=[];
 
 function N(s){ return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
 
@@ -456,19 +480,17 @@ function getF(){
   });
 }
 
-// ── LOADING ───────────────────────────────────────────────────────
+// ── UI HELPERS ────────────────────────────────────────────────────
 function showLoading(on){
   let el=document.getElementById('loadingBar');
   if(!el){
-    el=document.createElement('div');
-    el.id='loadingBar';
-    el.style.cssText='position:fixed;top:0;left:0;right:0;height:3px;background:var(--grn3);z-index:999;transition:opacity .3s;';
+    el=document.createElement('div'); el.id='loadingBar';
+    el.style.cssText='position:fixed;top:0;left:0;right:0;height:3px;background:var(--grn3);z-index:999;transition:opacity .4s';
     document.body.appendChild(el);
   }
   el.style.opacity=on?'1':'0';
 }
 
-// ── TOAST ─────────────────────────────────────────────────────────
 function showToast(msg,type='success'){
   const t=document.getElementById('toast');
   t.textContent=msg; t.className=`toast ${type} show`;
@@ -495,9 +517,9 @@ function buildDrop(q){
   const qn=N(q); const rows=[];
   const LOCS=getLocs(); const TURMAS=getTurmas();
   const mL=LOCS.filter(l=>N(l).includes(qn));
-  if(mL.length){ rows.push('<div class="dg-lbl">Local</div>'); mL.forEach(l=>{const ct=DATA.filter(g=>g.local===l).length;rows.push(`<div class="di" onmousedown="pickLoc('${l.replace(/'/g,"\\'")}')"><span class="di-dot" style="background:${lc(l)}"></span><span class="di-name">${l}</span><span class="di-ct">${ct}</span></div>`);});}
+  if(mL.length){ rows.push('<div class="dg-lbl">Local</div>'); mL.forEach(l=>{const ct=DATA.filter(g=>g.local===l).length; rows.push(`<div class="di" onmousedown="pickLoc('${l.replace(/'/g,"\\'")}')"><span class="di-dot" style="background:${lc(l)}"></span><span class="di-name">${l}</span><span class="di-ct">${ct}</span></div>`);});}
   const mT=TURMAS.filter(t=>N(t).includes(qn));
-  if(mT.length){ if(rows.length)rows.push('<div class="drop-sep"></div>'); rows.push('<div class="dg-lbl">Turma</div>'); mT.forEach(t=>{const ct=DATA.filter(g=>g.turma===t).length;rows.push(`<div class="di" onmousedown="pickTurma('${t}')"><span class="di-dot" style="background:#5228b0"></span><span class="di-name">${t}</span><span class="di-ct">${ct}</span></div>`);});}
+  if(mT.length){ if(rows.length)rows.push('<div class="drop-sep"></div>'); rows.push('<div class="dg-lbl">Turma</div>'); mT.forEach(t=>{const ct=DATA.filter(g=>g.turma===t).length; rows.push(`<div class="di" onmousedown="pickTurma('${t}')"><span class="di-dot" style="background:#5228b0"></span><span class="di-name">${t}</span><span class="di-ct">${ct}</span></div>`);});}
   const mE=DATA.filter(g=>N(g.id).includes(qn)).slice(0,3);
   if(mE.length){ if(rows.length)rows.push('<div class="drop-sep"></div>'); rows.push('<div class="dg-lbl">Grupo EPC</div>'); mE.forEach(g=>rows.push(`<div class="di" onmousedown="pickTxt('${g.id}')"><span class="di-dot" style="background:${lc(g.local)}"></span><span class="di-name">${g.id} · ${g.local}</span><span class="di-tag">${g.turma}</span></div>`));}
   const smap=new Map(); DATA.forEach(g=>(g.alunos||[]).forEach(a=>{if(N(a).includes(qn)&&!smap.has(a))smap.set(a,g);}));
@@ -514,7 +536,7 @@ function renderSidebar(){
   const LOCS=getLocs(); const TURMAS=getTurmas();
   const cnt={};DATA.forEach(g=>{cnt[g.local]=(cnt[g.local]||0)+1;});
   let h=`<button class="fbtn ${!selLoc?'on':''}" onclick="setSel('loc',null)"><span class="fd" style="background:var(--grn)"></span><span class="fn">Todos os locais</span><span class="fc">${DATA.length}</span></button>`;
-  LOCS.forEach(l=>{h+=`<button class="fbtn ${selLoc===l?'on':''}" onclick="setSel('loc','${l.replace(/'/g,"\\'")}')"><span class="fd" style="background:${lc(l)}"></span><span class="fn">${l}</span><span class="fc">${cnt[l]||0}</span></button>`;});
+  LOCS.forEach(l=>{ h+=`<button class="fbtn ${selLoc===l?'on':''}" onclick="setSel('loc','${l.replace(/'/g,"\\'")}')"><span class="fd" style="background:${lc(l)}"></span><span class="fn">${l}</span><span class="fc">${cnt[l]||0}</span></button>`; });
   document.getElementById('locList').innerHTML=h;
   document.getElementById('turmaChips').innerHTML=TURMAS.map(t=>`<button class="chip ${selTurma===t?'on':''}" onclick="setSel('turma','${t}')">${t}</button>`).join('');
   ['livre','aberta','conf'].forEach(s=>{ document.getElementById('chip-'+s).className='chip chip-'+s+(selStatus===s?' on':''); });
@@ -523,28 +545,26 @@ function renderSidebar(){
   document.getElementById('confAlert').innerHTML=C.length?`<div class="c-alert" onclick="selStatus='conf';render()">⚠ <strong>${C.length} conflito${C.length>1?'s':''}</strong> — clique para filtrar.</div>`:'';
 }
 
-// ── STATS ─────────────────────────────────────────────────────────
 function renderStats(){
   const f=getF();
-  const abertas=f.reduce((s,g)=>s+(g.vagas_abertas||0),0);
-  const prench=f.reduce((s,g)=>s+(g.vagas_preenchidas||0),0);
-  const total=f.reduce((s,g)=>s+(g.vagas_total||0),0);
-  const conf=f.filter(isConf).length;
+  const ab=f.reduce((s,g)=>s+(g.vagas_abertas||0),0);
+  const pr=f.reduce((s,g)=>s+(g.vagas_preenchidas||0),0);
+  const tot=f.reduce((s,g)=>s+(g.vagas_total||0),0);
+  const cf=f.filter(isConf).length;
   document.getElementById('statsRow').innerHTML=`
     <div class="stat"><div class="slab">Grupos</div><div class="sv cg">${f.length}</div></div>
-    <div class="stat"><div class="slab">Vagas total</div><div class="sv cb">${total}</div></div>
-    <div class="stat"><div class="slab">Preenchidas</div><div class="sv cg">${prench}</div></div>
-    <div class="stat"><div class="slab">Em aberto</div><div class="sv ca">${abertas}</div></div>
-    <div class="stat"><div class="slab">Conflitos</div><div class="sv cr">${conf}</div></div>`;
+    <div class="stat"><div class="slab">Vagas total</div><div class="sv cb">${tot}</div></div>
+    <div class="stat"><div class="slab">Preenchidas</div><div class="sv cg">${pr}</div></div>
+    <div class="stat"><div class="slab">Em aberto</div><div class="sv ca">${ab}</div></div>
+    <div class="stat"><div class="slab">Conflitos</div><div class="sv cr">${cf}</div></div>`;
 }
 
-// ── CONFLICT BANNER ───────────────────────────────────────────────
 function renderConfBanner(){
   const f=getF(); const C=buildConflicts();
   const myC=C.filter(([,v])=>v.some(g=>f.includes(g)));
   const el=document.getElementById('confBanner');
   if(!myC.length){el.innerHTML='';return;}
-  const chips=myC.map(([k,v])=>{const[loc,d]=k.split('|');const dt=new Date(d+'T12:00:00');return `<span class="cc" onclick="openDayModal('${d}')">⚠ ${loc.replace('Hospital ','')} · ${dt.getDate()}/${dt.getMonth()+1}</span>`;}).join('');
+  const chips=myC.map(([k])=>{const[loc,d]=k.split('|');const dt=new Date(d+'T12:00:00');return `<span class="cc" onclick="openDayModal('${d}')">⚠ ${loc.replace('Hospital ','')} · ${dt.getDate()}/${dt.getMonth()+1}</span>`;}).join('');
   el.innerHTML=`<div class="conf-banner"><strong>⚠ ${myC.length} conflito${myC.length>1?'s':''}:</strong> ${chips}</div>`;
 }
 
@@ -561,6 +581,18 @@ function renderYear(){
   const evMap={};
   f.forEach(g=>g.datas.forEach(d=>{if(!evMap[d])evMap[d]=[];evMap[d].push(g);}));
   const C=buildConflicts(); const CK=new Set(C.map(([k])=>k));
+
+  if(!DATA.length){
+    document.getElementById('yearGrid').innerHTML=`
+      <div style="grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;gap:12px">
+        <div style="font-size:48px;opacity:.25">📅</div>
+        <p style="font-size:15px;font-weight:600;color:var(--tx2)">Nenhum grupo cadastrado ainda</p>
+        <p style="font-size:13px;color:var(--tx3);max-width:320px;line-height:1.6">Clique em <strong style="color:var(--grn)">＋ Adicionar grupo EPC</strong> na barra lateral para começar.</p>
+        <button onclick="openForm(null)" style="margin-top:8px;padding:9px 20px;background:var(--grn);color:#fff;border:none;border-radius:var(--rs);font:600 13px 'DM Sans',sans-serif;cursor:pointer">＋ Adicionar primeiro grupo</button>
+      </div>`;
+    return;
+  }
+
   let html='';
   for(let m=0;m<12;m++){
     const fd=new Date(curYear,m,1).getDay();
@@ -576,28 +608,17 @@ function renderYear(){
       const isT=today.getFullYear()===curYear&&today.getMonth()===m&&today.getDate()===d;
       const hasConf=evs.some(g=>g.datas.some(dd=>CK.has(g.local+'|'+dd)));
       const hasOpen=evs.some(hasAberta);
-      const allFull=evs.length&&!hasOpen&&!hasConf;
       const isMatch=qn&&evs.some(g=>N([g.id,g.local,g.turma,g.professor,...(g.alunos||[])].join(' ')).includes(qn));
       let evClass='';
-      if(evs.length){ evClass=hasConf?'ev-conf':(hasOpen&&allFull)?'ev-mix':hasOpen?'ev-aberta':'ev-livre'; }
+      if(evs.length){ evClass=hasConf?'ev-conf':hasOpen?'ev-aberta':'ev-livre'; }
       const cls=['mday',isT?'today':'',evs.length?'has-ev':'',evClass,isMatch?'smatch':''].filter(Boolean).join(' ');
-      const dotColors=[...new Set(evs.map(g=>hasConf&&g.datas.some(dd=>CK.has(g.local+'|'+dd))?'var(--red)':hasAberta(g)?'var(--amb)':lc(g.local)))];
+      const dotColors=[...new Set(evs.map(g=>CK.has(g.local+'|'+ds)?'var(--red)':hasAberta(g)?'var(--amb)':lc(g.local)))];
       const dots=evs.length?`<div class="ev-dots">${dotColors.slice(0,4).map(c=>`<span class="ev-dot" style="background:${c}"></span>`).join('')}</div>${evs.length>1?`<span class="ev-ct">${evs.length}</span>`:''}`:'' ;
       html+=`<div class="${cls}" ${evs.length?`onclick="openDayModal('${ds}')"`:''}><span class="mdn">${d}</span>${dots}</div>`;
     }
     html+='</div></div>';
   }
   document.getElementById('yearGrid').innerHTML=html;
-
-  if(!DATA.length){
-    document.getElementById('yearGrid').innerHTML=`
-      <div style="grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;gap:12px">
-        <div style="font-size:48px;opacity:.25">📅</div>
-        <p style="font-size:15px;font-weight:600;color:var(--tx2)">Nenhum grupo cadastrado ainda</p>
-        <p style="font-size:13px;color:var(--tx3);max-width:320px;line-height:1.6">Clique em <strong style="color:var(--grn)">＋ Adicionar grupo EPC</strong> na barra lateral para começar.</p>
-        <button onclick="openForm(null)" style="margin-top:8px;padding:9px 20px;background:var(--grn);color:#fff;border:none;border-radius:var(--rs);font:600 13px 'DM Sans',sans-serif;cursor:pointer">＋ Adicionar primeiro grupo</button>
-      </div>`;
-  }
 }
 
 // ── DAY MODAL ─────────────────────────────────────────────────────
@@ -628,8 +649,8 @@ function openDayModal(ds){
           <div class="mev-info"><h4>${g.local} ${isC?'<span class="bdg bdg-conf">⚠</span>':''}</h4>
             <p>${g.turma} · ${g.horario}${g.professor?' · '+g.professor:''}</p></div>
           <div class="mev-actions">
-            <button class="mev-btn edit" onclick="closeDayModal();openForm(${g._dbId})">✏️ Editar</button>
-            <button class="mev-btn del" onclick="confirmDelete(${g._dbId},'${g.id}')">🗑</button>
+            <button class="mev-btn edit" onclick="closeDayModal();openForm(${JSON.stringify(g._dbId)})">✏️ Editar</button>
+            <button class="mev-btn del" onclick="confirmDelete(${JSON.stringify(g._dbId)},'${g.id}')">🗑</button>
           </div>
         </div>
         <div class="mev-vbar"><div class="mev-vbar-bg"><div class="mev-vbar-fill" style="width:${pct}%;background:${bar};height:100%"></div></div>
@@ -650,17 +671,16 @@ async function confirmDelete(dbId, code){
 
 // ── FORM ──────────────────────────────────────────────────────────
 function openForm(dbId){
-  editingDbId = dbId || null;
-  const g = dbId ? DATA.find(x=>x._dbId===dbId) : null;
+  editingDbId = dbId !== null && dbId !== undefined ? dbId : null;
+  const g = editingDbId !== null ? DATA.find(x=>x._dbId===editingDbId) : null;
   document.getElementById('formTitle').textContent = g ? `Editar ${g.id}` : 'Adicionar grupo EPC';
   formSlots = [];
   if(g){
     for(let i=0;i<(g.vagas_total||0);i++){
       const name=(g.alunos||[])[i]||'';
-      formSlots.push({name, status: name?'filled':'open'});
+      formSlots.push({name, status:name?'filled':'open'});
     }
   } else { formSlots=[{name:'',status:'open'}]; }
-
   const datas=(g?g.datas:[''])[0]||'';
   document.getElementById('formBody').innerHTML=`
     <div class="form-section">
@@ -689,8 +709,13 @@ function openForm(dbId){
       <button class="add-slot-btn" onclick="addSlot()">＋ Adicionar vaga</button>
     </div>
     <div class="form-actions">
-      ${g?`<button class="btn btn-danger" onclick="confirmDeleteFull(${g._dbId},'${g.id}')">Excluir grupo</button>`:''}
-      <button class="btn btn-secondary" onclick="closeForm()">Cancelar</button>
+      <div class="form-actions-left">
+        ${g
+          ? `<button class="btn btn-danger" onclick="confirmDeleteFull(${JSON.stringify(g._dbId)},'${g.id}')">🗑 Excluir grupo</button>`
+          : `<button class="btn btn-warning" onclick="clearForm()">🔄 Limpar campos</button>`
+        }
+      </div>
+      <button class="btn btn-secondary" onclick="closeFormSafe()">Cancelar</button>
       <button class="btn btn-primary" id="saveBtn" onclick="saveForm()">💾 Salvar</button>
     </div>`;
   renderSlots();
@@ -701,16 +726,15 @@ function renderSlots(){
   document.getElementById('slotsList').innerHTML=formSlots.map((s,i)=>`
     <div class="student-row">
       <span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--tx3);min-width:16px">${i+1}</span>
-      <input type="text" value="${s.name}" placeholder="Nome do aluno (vazio = vaga aberta)"
+      <input type="text" value="${s.name.replace(/"/g,'&quot;')}" placeholder="Nome do aluno (vazio = vaga aberta)"
         oninput="formSlots[${i}].name=this.value;formSlots[${i}].status=this.value?'filled':'open';updateSlotIcon(${i})">
-      <div class="slot-status ${s.name?'filled':'open'}" id="slot-ico-${i}" title="${s.name?'Preenchida':'Em aberto'}">${s.name?'✅':'🟡'}</div>
+      <div class="slot-status ${s.name?'filled':'open'}" id="slot-ico-${i}">${s.name?'✅':'🟡'}</div>
       <button class="rm-btn" onclick="removeSlot(${i})">✕</button>
     </div>`).join('');
 }
 function updateSlotIcon(i){
   const el=document.getElementById('slot-ico-'+i); if(!el)return;
-  const filled=!!formSlots[i].name;
-  el.className='slot-status '+(filled?'filled':'open'); el.textContent=filled?'✅':'🟡';
+  const f=!!formSlots[i].name; el.className='slot-status '+(f?'filled':'open'); el.textContent=f?'✅':'🟡';
 }
 function addSlot(){ formSlots.push({name:'',status:'open'}); renderSlots(); }
 function removeSlot(i){ formSlots.splice(i,1); renderSlots(); }
@@ -723,44 +747,56 @@ async function saveForm(){
   const hora=document.getElementById('f-hora').value.trim();
   const prof=document.getElementById('f-prof').value.trim();
   if(!epc||!turma||!local||!data){ showToast('Preencha os campos obrigatórios (*)','error'); return; }
-
   const alunos=formSlots.map(s=>s.name.trim()).filter(Boolean);
   const vagas_abertas=formSlots.filter(s=>!s.name.trim()).length;
-  const vagas_preenchidas=alunos.length;
-  const vagas_total=formSlots.length;
-
   const grupo={
     _dbId: editingDbId,
     id:epc, turma, local,
     professor:prof, horario:hora,
-    alunos, vagas_total, vagas_abertas, vagas_preenchidas,
+    alunos,
+    vagas_total:formSlots.length,
+    vagas_abertas,
+    vagas_preenchidas:alunos.length,
     datas:[data], sheet:turma
   };
-
   const btn=document.getElementById('saveBtn');
   btn.textContent='Salvando…'; btn.disabled=true;
-
-  const ok = await saveGrupo(grupo);
+  const ok=await saveGrupo(grupo);
   btn.textContent='💾 Salvar'; btn.disabled=false;
-
-  if(ok){
-    closeForm();
-    showToast(editingDbId?`${epc} atualizado`:`${epc} adicionado`);
-    render();
-  }
+  if(ok){ closeForm(); showToast(editingDbId!==null?`${epc} atualizado`:`${epc} adicionado`); render(); }
 }
 
 async function confirmDeleteFull(dbId,code){
-  if(!confirm(`Remover todos os registros de ${code}?`))return;
+  if(!confirm(`Remover ${code}?`))return;
   const ok=await removeGrupo(dbId);
   if(ok){ closeForm(); showToast(`${code} removido`); render(); }
 }
-function closeForm(){ document.getElementById('formOverlay').classList.remove('open'); editingDbId=null; }
+function closeForm(){ document.getElementById('formOverlay').classList.remove('open'); editingDbId=null; formSlots=[]; }
+
+function closeFormSafe(){
+  // Check if any field has data
+  const epc = document.getElementById('f-epc');
+  const hasData = epc && epc.value.trim();
+  if(hasData && !confirm('Descartar as alterações?')) return;
+  closeForm();
+}
+
+function clearForm(){
+  if(!confirm('Limpar todos os campos preenchidos?')) return;
+  document.getElementById('f-epc').value = '';
+  document.getElementById('f-turma').value = '';
+  document.getElementById('f-local').value = '';
+  document.getElementById('f-data').value = '';
+  document.getElementById('f-hora').value = '08:00–17:00';
+  document.getElementById('f-prof').value = '';
+  formSlots = [{name:'',status:'open'}];
+  renderSlots();
+  showToast('Campos limpos');
+}
 
 // ── EXPORT / IMPORT ───────────────────────────────────────────────
 function exportData(){
-  const json=JSON.stringify(DATA,null,2);
-  const blob=new Blob([json],{type:'application/json'});
+  const blob=new Blob([JSON.stringify(DATA,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a'); a.href=url;
   a.download=`estagios_backup_${new Date().toISOString().slice(0,10)}.json`;
@@ -775,7 +811,7 @@ async function handleImport(e){
     try{
       const parsed=JSON.parse(ev.target.result);
       if(!Array.isArray(parsed)){showToast('Arquivo inválido','error');return;}
-      if(!confirm(`Substituir TODOS os dados por ${parsed.length} grupos do arquivo?`))return;
+      if(!confirm(`Substituir todos os dados por ${parsed.length} grupos?`))return;
       showLoading(true);
       const ok=await importBulk(parsed);
       showLoading(false);
